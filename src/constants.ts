@@ -29,7 +29,8 @@ export const CATEGORY_IDS = CATEGORIES.map((c) => c.id) as unknown as [string, .
 
 export const PRICING_MODELS = ["free", "freemium", "paid", "lifetime"] as const;
 
-export const SORTS = ["new", "popular", "viewed"] as const;
+// Standard ist "score" (search_listings, Florian 2026-11-29).
+export const SORTS = ["score", "new", "popular", "viewed"] as const;
 
 // ISO-3166-1 alpha-2 der EU-Mitglieder (aus countries.ts inEu: true).
 export const EU_COUNTRY_CODES = [

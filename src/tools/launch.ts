@@ -71,7 +71,8 @@ export function badgeSnippet(slug: string, variant: "light" | "dark"): string {
 </a>`;
 }
 
-/** Bezahl-Einstieg der Hauptapp: prüft Login + Besitz und leitet zum Polar-Checkout. */
+/** Bezahl-Einstieg der Hauptapp: prüft Login + Besitz und leitet zur Launch-Seite im Dashboard, dort bestätigt
+ *  der Nutzer den Kauf als Unternehmen (nur für Unternehmen, 2026-11-29), dann zum Polar-Checkout. */
 export function launchCheckoutLink(listingId: string): string {
   return `https://tulimoa.com/api/billing/launch?listing=${encodeURIComponent(listingId)}`;
 }

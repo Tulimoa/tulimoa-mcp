@@ -252,6 +252,43 @@ export type Database = {
           },
         ]
       }
+      // Von Hand nachgetragen (2026-11-29, Tabelle aus tulimoa-astro/supabase/sql/score_data.sql): der gespeicherte
+      // Score je Listing und Modell. anon liest nur Zeilen öffentlicher Listings (Policy listing_scores_select).
+      listing_scores: {
+        Row: {
+          blocks: Json
+          computed_at: string
+          listing_id: string
+          model_version: string
+          pending: number
+          total: number
+        }
+        Insert: {
+          blocks: Json
+          computed_at?: string
+          listing_id: string
+          model_version: string
+          pending: number
+          total: number
+        }
+        Update: {
+          blocks?: Json
+          computed_at?: string
+          listing_id?: string
+          model_version?: string
+          pending?: number
+          total?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "listing_scores_listing_id_fkey"
+            columns: ["listing_id"]
+            isOneToOne: false
+            referencedRelation: "listings"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       listing_views: {
         Row: {
           ip_hash: string

@@ -77,8 +77,9 @@ const inputSchema = z.object({
     .boolean()
     .optional()
     .describe(
-      "Required (true) for visibility 'launch'. Only set it after the user agrees: Tulimoa starts the review right " +
-        `away, the right of withdrawal ends once the listing is live, and a rejected listing gets the $${LAUNCH_PRICE_USD} back automatically.`,
+      "Required (true) for visibility 'launch'. Paid options are for businesses only. Only set it after the user agrees: " +
+        "Tulimoa starts the review right away, if a right of withdrawal applies after all it ends once the listing is live, " +
+        `and a rejected listing gets the $${LAUNCH_PRICE_USD} back automatically.`,
     ),
   pricing_detail: z.string().max(400).optional().describe("Optional price detail, e.g. 'from $10/month'."),
   mcp_server_url: httpUrl().optional().describe("Only if mcp is true: endpoint URL of the MCP server (e.g. .../mcp)."),
@@ -124,8 +125,9 @@ export function registerSubmitListing(server: McpServer, env: Env, ctx: Executio
         `${LISTING_LIMIT} active listings per account. It starts as 'pending' and is reviewed by hand. Required: logo_url and ` +
         "ai_usage (how the software uses AI or what agents can do with it). Choose how it goes live with `visibility`: 'badge' " +
         "(free; the Tulimoa badge must already be on the website, this tool checks it) or " +
-        `'launch' ($${LAUNCH_PRICE_USD} one-time, no badge, reviewed first, refunded if rejected). For 'launch' ask the user for ` +
-        "consent and pass withdrawal_consent: true; the result has a checkout_url the user opens to pay. Optional fields match " +
+        `'launch' ($${LAUNCH_PRICE_USD} one-time, no badge, reviewed first, refunded if rejected). Paid options are for ` +
+        "businesses only. For 'launch' ask the user for consent and pass withdrawal_consent: true; the result has a " +
+        "checkout_url the user opens to pay, and there they confirm that they buy as a business. Optional fields match " +
         "the form: gallery, content blocks, founding year, team size, demo and docs links, data points, X handles and a test " +
         "request. A website that is already listed cannot be submitted again. Use list_categories first to pick a valid " +
         "category id. Requires a write-scoped Tulimoa login.",
@@ -139,7 +141,7 @@ export function registerSubmitListing(server: McpServer, env: Env, ctx: Executio
         test_requested: z.boolean().describe("true = a hand test was requested."),
         next_step: z.string().describe("What the user has to do now."),
         manage_url: z.string().describe("Dashboard page for status, badge check and payment."),
-        checkout_url: z.string().optional().describe("Launch package only: opens the Polar checkout (Tulimoa login needed)."),
+        checkout_url: z.string().optional().describe("Launch package only: leads to the payment (Tulimoa login and a business confirmation needed)."),
         badge_html: z
           .object({ light: z.string(), dark: z.string() })
           .optional()
@@ -160,8 +162,9 @@ export function registerSubmitListing(server: McpServer, env: Env, ctx: Executio
       const launch = args.visibility === "launch";
       if (launch && args.withdrawal_consent !== true) {
         return fail(
-          "The launch package needs the user's consent first. Ask them: Tulimoa starts the review right away, the right " +
-            `of withdrawal ends once the listing is live, and a rejected listing gets the $${LAUNCH_PRICE_USD} back automatically. ` +
+          "The launch package needs the user's consent first. Ask them: paid options are for businesses only, Tulimoa starts " +
+            "the review right away, if a right of withdrawal applies after all it ends once the listing is live, and a rejected " +
+            `listing gets the $${LAUNCH_PRICE_USD} back automatically. ` +
             "If they agree, call again with withdrawal_consent: true. Or use visibility 'badge' (free).",
         );
       }
@@ -402,7 +405,8 @@ export function registerSubmitListing(server: McpServer, env: Env, ctx: Executio
       if (launch) {
         const checkoutUrl = launchCheckoutLink(inserted.id);
         const nextStep =
-          `Pay the $${LAUNCH_PRICE_USD} launch package: open ${checkoutUrl} (Polar checkout; log in to Tulimoa with the same account if asked). ` +
+          `Pay the $${LAUNCH_PRICE_USD} launch package: open ${checkoutUrl} (log in to Tulimoa with the same account if asked, ` +
+          "confirm that you buy as a business, then the Polar checkout opens). Paid options are for businesses only. " +
           "Paid listings are reviewed first; if rejected, the payment is refunded automatically.";
         return {
           content: [

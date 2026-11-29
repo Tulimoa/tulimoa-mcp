@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { SupabaseClient as UntypedClient } from "@supabase/supabase-js";
 import type { McpServer } from "@modelcontextprotocol/server";
 import { makeAdmin } from "../supabase";
 import { hasWrite } from "../auth";
@@ -10,6 +11,7 @@ import { LOGO_URL_HINT, MAX_CAPTION, importGallery, importLogo, removeGallery, r
 import { fetchAndDetectBadge } from "./badge";
 import { blockTexts, detailsShape, httpUrl, normalizeContentBlocks } from "./fields";
 import { canResubmit, diffListing, insertAudit, loadProfile, publishIfEligible } from "./review";
+import { HELD_NOTICE, splitHeld } from "./held-fields";
 import {
   AGENT_INTERFACES,
   AI_USAGE_HINT,
@@ -26,12 +28,15 @@ import {
   normalizeHandles,
 } from "./launch";
 
-// Regeln 1:1 wie der Web-Editor (Tulimoa/src/app/(landing)/submit/[slug]/edit/actions.ts):
-//   - Aenderungen an einem freigegebenen Listing sind sofort live; der Admin sieht sie in der Queue
-//     unter „Bearbeitungen“ (audit_log listing_edited mit Feld-Diff).
-//   - Zurueck in die Pruefung (pending) nur, wenn bei einem freigegebenen Listing der MCP-Endpoint
-//     wechselt (Cross-Tenant-Schutz) oder ein abgelehntes Listing bearbeitet wird und der
-//     Ablehnungsgrund + das Kontingent das erlauben (Neu-Einreichung).
+// Regeln 1:1 wie der Web-Editor (Tulimoa-admin/src/app/(landing)/submit/[slug]/edit/actions.ts):
+//   - Seit 2026-11-29 (Florians Entscheid, Terms 5.5 und 5.7) gilt eine Aenderung an einem freigegebenen Listing
+//     erst nach der Freigabe: Die oeffentlichen Felder (held-fields.ts) gehen ueber listing_change_propose_for in
+//     listing_changes (Admin-Queue „Änderungen prüfen“), das Listing zeigt bis dahin den geprueften Stand. Badge und
+//     X-Angaben gelten sofort. Ein neuer MCP-Endpoint wartet wie jede andere Aenderung; die Freigabe setzt
+//     mcp_verified zurueck. Diese Fassung muss vor dem Umschalten ausgeliefert sein (der Dienstschluessel schreibt
+//     sonst direkt), siehe tulimoa-astro/supabase/sql/aenderungen_pruefen_2026_11_29.sql.
+//   - Zurueck in die Pruefung (pending), wenn ein abgelehntes Listing bearbeitet wird und der Ablehnungsgrund und
+//     das Kontingent das erlauben (Neu-Einreichung).
 //   - Badge wird bei jedem Speichern neu geprueft; bei Netzwerkfehler bleibt der alte Stand.
 // Teil-Updates: nur uebergebene Felder aendern sich.
 
@@ -51,7 +56,7 @@ const inputSchema = z.object({
   logo_url: httpUrl().optional().describe(`New logo. ${LOGO_URL_HINT} Required if the listing has no logo yet.`),
   ai_usage: z.string().min(AI_USAGE_MIN).max(AI_USAGE_MAX).optional().describe(AI_USAGE_HINT.replace("Required, ", "")),
   pricing_detail: z.string().max(400).optional(),
-  mcp_server_url: httpUrl().optional().describe("MCP endpoint. Changing it on a live listing sends it back into review."),
+  mcp_server_url: httpUrl().optional().describe("MCP endpoint. On a live listing a new endpoint waits for a check like every other change."),
   mcp_docs_url: httpUrl().optional(),
   mcp_auth: z.array(z.enum(MCP_AUTH)).max(2).optional(),
   data_region: z.enum(DATA_REGIONS).optional().describe(DATA_REGION_HINT),
@@ -88,8 +93,8 @@ export function registerEditListing(server: McpServer, env: Env, ctx: ExecutionC
       title: "Edit one of your own Tulimoa listings",
       description:
         "Update fields of a listing you own (by slug), with the same fields and rules as the web editor. Only the fields you " +
-        "pass change. Changes to a live listing show right away and are checked by the team afterwards. A changed MCP " +
-        "endpoint on a live listing sends it back into review. Editing a rejected listing resubmits it for review when the " +
+        "pass change. Changes to a live listing show only after a person at Tulimoa has checked them; until then the " +
+        "listing shows the last checked version. Editing a rejected listing resubmits it for review when the " +
         "rejection reason allows it (not after spam, duplicate, not a product or the listing limit). The Tulimoa badge is " +
         "re-checked on every edit. Every listing needs a logo: pass logo_url to replace it (required if it has none). " +
         "gallery_urls and content_blocks replace the whole list. Requires a write-scoped Tulimoa login.",
@@ -100,6 +105,7 @@ export function registerEditListing(server: McpServer, env: Env, ctx: ExecutionC
         status: z.string().describe("Status after the edit: approved (live), pending (in review) or rejected."),
         badge_verified: z.boolean(),
         back_in_review: z.boolean().describe("true = the edit sent the listing (back) into review."),
+        change_pending: z.boolean().describe("true = the listing is live and the changes wait for a check; the listing shows the last checked version until then."),
       }),
     },
     async (raw) => {
@@ -120,6 +126,21 @@ export function registerEditListing(server: McpServer, env: Env, ctx: ExecutionC
       if (readErr) return fail(`Edit failed: ${readErr.message}`);
       if (!currentRaw) return fail("No listing with that slug is owned by you.");
       const current = currentRaw as unknown as Row;
+      // Live mit offener Änderung: Der zuletzt vorgeschlagene Stand ist der Stand des Gründers (MCP an, neue Galerie,
+      // neues Logo). Die Regeln unten lesen ihn, sonst gingen Angaben ohne Hinweis verloren. Geschrieben wird weiter
+      // nur über listing_change_propose_for.
+      let view: Row = current;
+      if (current.status === "approved") {
+        const { data: pend, error: pendErr } = await (admin as unknown as UntypedClient)
+          .from("listing_changes")
+          .select("proposed")
+          .eq("listing_id", current.id)
+          .eq("state", "pending")
+          .maybeSingle();
+        if (pendErr) console.error("[edit_listing] pending change:", pendErr.message);
+        const proposed = (pend as { proposed?: unknown } | null)?.proposed;
+        if (proposed && typeof proposed === "object" && !Array.isArray(proposed)) view = { ...current, ...(proposed as Record<string, unknown>) } as Row;
+      }
 
       // ── Patch aus den uebergebenen Feldern ──────────────────────────────
       const patch: Record<string, unknown> = {};
@@ -137,7 +158,7 @@ export function registerEditListing(server: McpServer, env: Env, ctx: ExecutionC
       }
 
       // MCP-Felder wie im Formular: ohne MCP-Server keine Endpoint-/Doku-/Auth-Angaben.
-      const nextMcp = a.mcp ?? current.mcp;
+      const nextMcp = a.mcp ?? view.mcp;
       if (a.mcp !== undefined) patch.mcp = a.mcp;
       if (!nextMcp) {
         if (a.mcp === false) {
@@ -197,7 +218,7 @@ export function registerEditListing(server: McpServer, env: Env, ctx: ExecutionC
       }
 
       // Logo-Pflicht wie im Web-Editor (logo_required).
-      if (a.logo_url === undefined && !current.logo_url) {
+      if (a.logo_url === undefined && !view.logo_url) {
         return fail("This listing has no logo yet. Pass logo_url with this edit; every listing needs a logo.");
       }
 
@@ -229,7 +250,7 @@ export function registerEditListing(server: McpServer, env: Env, ctx: ExecutionC
         patch.hero_url = gallery.urls[0] ?? null;
         newGalleryPaths = gallery.paths;
       } else if (a.gallery_captions !== undefined) {
-        const urls = current.gallery_urls ?? [];
+        const urls = view.gallery_urls ?? [];
         const captions = urls.map((_, i) => (a.gallery_captions?.[i] ?? "").trim().slice(0, MAX_CAPTION));
         patch.gallery_captions = captions.some((c) => c) ? captions : null;
       }
@@ -240,13 +261,52 @@ export function registerEditListing(server: McpServer, env: Env, ctx: ExecutionC
           ? { long_description: null, ideal_for: null, not_for: null, use_cases: null, integrations: null, features: null }
           : {};
 
+      // ── Live: oeffentliche Felder warten auf die Freigabe ───────────────
+      if (current.status === "approved") {
+        const { held, direct } = splitHeld({ ...patch, ...legacyReset });
+        // Ungetypt: listing_change_propose_for steht nicht in database.types.ts.
+        const db = admin as unknown as UntypedClient;
+        const { data: proposed, error: rpcErr } = await db.rpc("listing_change_propose_for", {
+          p_account: user.userId, p_listing: current.id, p_patch: held,
+        });
+        const res = (proposed ?? {}) as { state?: string; error?: string; field?: string; detail?: string };
+        if (rpcErr || res.error || (res.state !== "pending" && res.state !== "none")) {
+          await removeLogo(admin, newLogoPath);
+          await removeGallery(admin, newGalleryPaths);
+          if (rpcErr) return fail(`Edit failed: ${rpcErr.message}`);
+          if (res.error === "domain_changed") {
+            return fail("The website of a live listing can't move to another domain: the proof of ownership is for the domain. Email hello@tulimoa.com.");
+          }
+          if (res.error === "frozen") return fail("Listings can't be changed right now while we move to the new rules. Please try again in a few days.");
+          if (res.error === "forbidden") return fail("No listing with that slug is owned by you.");
+          if (res.error === "invalid") return fail(`A value is not valid${res.field ? `: ${res.field}` : ""}${res.detail ? ` (${res.detail})` : ""}.`);
+          return fail("The listing changed while saving. Please try again.");
+        }
+        const { error: directErr } = await admin
+          .from("listings")
+          .update({ ...direct, updated_at: new Date().toISOString() })
+          .eq("id", current.id)
+          .eq("owner_id", user.userId);
+        if (directErr) return fail(`Edit failed: ${directErr.message}`);
+        // Launch-Paket: wartete das freigegebene Listing auf den Badge, geht es jetzt live (mit dem geprueften Stand).
+        if (badgeVerified) ctx.waitUntil(publishIfEligible(admin, current.id).then(() => undefined, () => undefined));
+        const pending = res.state === "pending";
+        const text = pending
+          ? `Listing "${current.slug}" saved. ${HELD_NOTICE}`
+          : `Listing "${current.slug}" saved. Nothing differs from the live version, so nothing waits for a check.`;
+        return {
+          content: [{ type: "text" as const, text: `${text}${badgeVerified ? " Tulimoa badge found." : ""}` }],
+          structuredContent: {
+            id: current.id, slug: current.slug, status: current.status, badge_verified: badgeVerified,
+            back_in_review: false, change_pending: pending,
+          },
+        };
+      }
+
       // ── Zurueck in die Pruefung? ────────────────────────────────────────
-      const prevEndpoint = current.mcp_server_url ?? null;
-      const nextEndpoint = nextMcp ? ((patch.mcp_server_url as string | null | undefined) ?? prevEndpoint) : null;
-      const endpointChanged = (nextMcp || current.mcp) && nextEndpoint !== prevEndpoint;
       const profile = current.status === "rejected" ? await loadProfile(admin, user.userId) : null;
       const resubmit = current.status === "rejected" && profile !== null && (await canResubmit(admin, current.id, user.userId, profile));
-      const backInReview = (current.status === "approved" && endpointChanged) || resubmit;
+      const backInReview = resubmit;
       const reset = backInReview ? { status: "pending", published_at: null } : {};
 
       const { data, error } = await admin
@@ -254,13 +314,15 @@ export function registerEditListing(server: McpServer, env: Env, ctx: ExecutionC
         .update({ ...patch, ...legacyReset, ...reset, updated_at: new Date().toISOString() })
         .eq("id", current.id)
         .eq("owner_id", user.userId)
+        // Inzwischen freigegeben: Der Dienstschluessel schriebe sonst an der Freigabe vorbei.
+        .neq("status", "approved")
         .select("id,slug,status")
         .maybeSingle();
 
       if (error || !data) {
         await removeLogo(admin, newLogoPath);
         await removeGallery(admin, newGalleryPaths);
-        return fail(error ? `Edit failed: ${error.message}` : "No listing with that slug is owned by you.");
+        return fail(error ? `Edit failed: ${error.message}` : "The listing changed while saving (it may have just been approved). Please try again.");
       }
 
       // Aenderungsprotokoll fuer die Admin-Queue („Bearbeitungen“), wie im Web-Editor.
@@ -290,16 +352,12 @@ export function registerEditListing(server: McpServer, env: Env, ctx: ExecutionC
       const status = data.status;
       const text = resubmit
         ? `Listing "${data.slug}" updated and resubmitted: it is back in review (status: pending). We email the result.`
-        : backInReview
-          ? `Listing "${data.slug}" updated. The MCP endpoint changed, so it went back into review (status: pending) and is offline until re-approved.`
-          : status === "rejected"
-            ? `Listing "${data.slug}" updated. It stays rejected: the rejection reason or the listing limit does not allow a resubmission. Questions: hello@tulimoa.com.`
-            : status === "approved"
-              ? `Listing "${data.slug}" updated. The changes are live; the team checks edits afterwards.`
-              : `Listing "${data.slug}" updated. It is still in review (status: pending).`;
+        : status === "rejected"
+          ? `Listing "${data.slug}" updated. It stays rejected: the rejection reason or the listing limit does not allow a resubmission. Questions: hello@tulimoa.com.`
+          : `Listing "${data.slug}" updated. It is still in review (status: pending).`;
       return {
         content: [{ type: "text" as const, text: `${text}${badgeVerified ? " Tulimoa badge found." : ""}` }],
-        structuredContent: { id: data.id, slug: data.slug, status, badge_verified: badgeVerified, back_in_review: backInReview },
+        structuredContent: { id: data.id, slug: data.slug, status, badge_verified: badgeVerified, back_in_review: backInReview, change_pending: false },
       };
     },
   );
