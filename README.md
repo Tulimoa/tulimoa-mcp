@@ -1,58 +1,104 @@
 # Tulimoa MCP Server
 
-A remote [Model Context Protocol](https://modelcontextprotocol.io) server that lets AI agents discover curated SaaS and AI-agent tools from the [Tulimoa](https://tulimoa.com) directory.
+A remote [Model Context Protocol](https://modelcontextprotocol.io) server for [Tulimoa](https://tulimoa.com), the directory of AI tools and MCP servers that Tulimoa checks and scores from 0 to 10. Agents can search and compare tools without an account. With a sign-in, they can submit and edit the user's own listing.
 
 - **Endpoint:** `https://mcp.tulimoa.com/mcp`
-- **Transport:** Streamable HTTP
-- **Auth:** none for the read tools (public data). The write tools (`submit_listing`, `edit_listing`) require an OAuth login via `auth.tulimoa.com` and a `write`-scoped token bound to your Tulimoa account.
+- **Transport:** Streamable HTTP, stateless
+- **Protocol versions:** 2025-06-18, 2025-11-25 and 2026-07-28
+- **Sign-in:** none for reading; OAuth 2.1 with the scope `listings:write` for the three account tools
+- **Docs:** https://tulimoa.com/docs/mcp-server
 
 ## Tools
 
-| Tool | Auth | What it does |
-| --- | --- | --- |
-| `search_listings` | none | Find tools by free-text `query`, `category`, `pricing_model` (free / freemium / paid / lifetime), `mcp` (tool has its own MCP server), `eu_only`, `sort` (score / new / popular / viewed), `limit`. Returns approved, published listings with their `score`. Default order `score`, by the same rule as the directory: highest Tulimoa score first, tools with the same score in a random order drawn anew every day (UTC), tools without a score last. |
-| `get_listing` | none | Full detail for one tool by its `slug`, including how it uses AI (`ai_usage`), data region and EU hosting, model source and certifications. |
-| `list_categories` | none | The category ids and labels used by `search_listings`. |
-| `submit_listing` | write | Create a new directory listing for AI or MCP software on behalf of the logged-in user, with the same fields and rules as the web form (https://tulimoa.com/submit/guidelines). Required: `name`, `url` (own website, http or https), `short_description`, `country` (form list), `category`, `mcp`, `pricing_model`, `logo_url`, `ai_usage`, `visibility`. `logo_url`: a public https image URL (PNG, JPEG, WebP, GIF or AVIF, at least 64 px), scaled to max 512 px and stored as WebP. `ai_usage`: 40 to 600 chars. `visibility`: `badge` (free; the Tulimoa badge must already be on the website, the tool checks it and returns the badge HTML if it is missing; reviewed within 7 days) or `launch` ($5 one-time, for businesses only, no badge, reviewed first, refunded if rejected; needs `withdrawal_consent: true`, returns a `checkout_url` where the user confirms that they buy as a business). Optional like the form: `gallery_urls` (up to 5, stored as WebP) with `gallery_captions`, `content_blocks`, `founded_year`, `team_size`, `demo_url`, `docs_url`, `open_source`, `notable_customers`, data points, X handles and a hand-test request (`test_request`). Texts pass the same word filter as the form. Already listed websites are rejected, at most 2 active listings per account and 5 submissions per 24h. Created as `pending`; public after admin review. The submitter gets a confirmation email; the admin queue shows the listing as submitted via MCP. |
-| `edit_listing` | write | Update fields of a listing you own (by `slug`) with the same fields and rules as the web editor; only the fields you pass change. Changes to a live listing show only after a person at Tulimoa has checked them; until then the listing shows the last checked version (`change_pending: true` in the result). Editing a rejected listing resubmits it when the rejection reason allows. The badge is re-checked on every edit. A listing without a logo needs one with the next edit. |
+| Tool | Sign-in | Annotations | What it does |
+| --- | --- | --- | --- |
+| `search_listings` | none | read-only | Find tools by free text, category, pricing, agent access (MCP or API), promise state, minimum score and data location. Ordered by score. |
+| `top_listings` | none | read-only | The highest scores, overall or in one category. |
+| `get_listing` | none | read-only | Everything the public page of one tool shows, by slug. |
+| `get_score` | none | read-only | The score rows of one tool, the first wow test and what is still missing. |
+| `get_reviews` | none | read-only | Accepted user reviews of one tool. |
+| `compare_listings` | none | read-only | Two or three tools side by side. |
+| `list_categories` | none | read-only | Category ids, labels, intros and counts. |
+| `get_method` | none | read-only | How the score works (model V1). |
+| `start_submission` | none | read-only | Whether a website is listed already, plus the link to the submit form. |
+| `submit_listing` | `listings:write` | write, not destructive | Submit the user's own tool with the same fields and rules as https://tulimoa.com/submit. |
+| `edit_listing` | `listings:write` | write, not destructive, idempotent | Change a listing of the user or their team. Changes to a live listing wait for review. |
+| `my_listings` | `listings:write` | read-only | The user's listings with status, score and dashboard link. |
+
+Every tool returns `structuredContent` with a declared `outputSchema`, and declares `annotations` and `_meta.securitySchemes`.
+
+### Submitting over MCP
+
+`submit_listing` runs the same submission as the web form, as the signed-in account:
+
+- Same fields and limits: name (1 to 60 characters), short line (20 to 90), description (250 to 600), optional "ideal for" and "not for" (20 to 280), optional "what it does" (2 to 6 points), category, country, pricing, optional release notes, the first wow promise (1 to 15 minutes, a result of 10 to 120 characters), how an agent gets in (`mcp`, `api` or `browser`) and where the test starts, an optional task and sample input, whether a full review is wanted, and a logo (`logo_url`, PNG, JPEG or WebP up to 2 MB, fetched once and stored with the listing).
+- The account must have accepted the current Terms on tulimoa.com. If not, the tool answers with the link https://dashboard.tulimoa.com/consent.
+- The account must own the website: its email address is on the tool's domain, or a link sent to an address on the domain was clicked. Otherwise the tool explains the owner proof and links to https://tulimoa.com/submit.
+- An AI check runs first, then a person reviews the listing. Nothing goes live before a person approves it. Usually checked within 30 days, not guaranteed.
+- Only the free route is offered over MCP. There is no payment and no checkout over MCP.
+- At most 2 listings per account and 5 submissions a day, as on the website.
 
 ## Connect
 
-**Claude Code**
-```bash
-claude mcp add --transport http tulimoa https://mcp.tulimoa.com/mcp
-```
+Add the server to your MCP client as a remote server. A generic configuration:
 
-**OpenClaw**
-```bash
-openclaw mcp add tulimoa --url https://mcp.tulimoa.com/mcp --transport streamable-http
-```
-
-**Generic MCP client (`mcp.json`)**
 ```json
 {
-  "servers": {
-    "tulimoa": { "type": "http", "url": "https://mcp.tulimoa.com/mcp" }
+  "mcpServers": {
+    "tulimoa": {
+      "type": "http",
+      "url": "https://mcp.tulimoa.com/mcp"
+    }
   }
 }
 ```
 
-## How it works
+No API key and no header are needed. The client discovers the sign-in on its own when an account tool is called.
 
-A single [Cloudflare Worker](https://workers.cloudflare.com) built on the `agents` SDK `createMcpHandler` (stateless Streamable HTTP, no Durable Objects). Reads hit the public Tulimoa catalog with the Supabase anon key, gated by RLS to approved and published listings — authless, since that data is public. Writes resolve a Tulimoa identity per request (either a direct OAuth Bearer, hash-looked-up in `oauth_tokens` and audience-bound to `https://mcp.tulimoa.com/mcp`, or an internally-signed identity header from the Tulimoa gateway) and then insert with an explicit `owner_id`. Hardened with per-colo rate limits and edge caching to protect the backend.
+## Sign-in
 
-OAuth-capable clients discover the authorization server (`auth.tulimoa.com`) via `GET /.well-known/oauth-protected-resource`.
+The server uses lazy authentication:
+
+1. `initialize`, `tools/list` and every read tool work without a token.
+2. A call to `submit_listing`, `edit_listing` or `my_listings` without a token gets HTTP 401 with
+   `WWW-Authenticate: Bearer error="invalid_token", resource_metadata="https://mcp.tulimoa.com/.well-known/oauth-protected-resource/mcp", scope="listings:write"`.
+   Your MCP client then opens the Tulimoa sign-in and retries the call.
+3. An invalid or expired token gets HTTP 401 `invalid_token` on any request, so the client refreshes it.
+4. A token without `listings:write` gets HTTP 403 `insufficient_scope` on an account tool.
+
+Discovery:
+
+- Protected resource metadata (RFC 9728): https://mcp.tulimoa.com/.well-known/oauth-protected-resource/mcp and https://mcp.tulimoa.com/.well-known/oauth-protected-resource
+- Authorization server metadata (RFC 8414): https://auth.tulimoa.com/.well-known/oauth-authorization-server
+
+Scopes:
+
+| Scope | Shown as | Meaning |
+| --- | --- | --- |
+| `listings:write` | See, submit and edit your Tulimoa listings | Needed for `submit_listing`, `edit_listing` and `my_listings`, only for listings of the signed-in account and its team. |
+| `offline_access` | Stay signed in | Granted only when the client asks for it. |
+
+Access tokens start with `mcp_at_` and last one hour; refresh tokens start with `mcp_rt_` and rotate on every use. The resource is `https://mcp.tulimoa.com/mcp`. The server never forwards your token anywhere.
+
+## Privacy and support
+
+- Privacy policy: https://tulimoa.com/privacy
+- Terms: https://tulimoa.com/terms
+- Support: hello@tulimoa.com
 
 ## Develop
 
 ```bash
 pnpm install
-pnpm dev         # wrangler dev (local)
-pnpm typecheck   # tsc --noEmit
-pnpm deploy      # wrangler deploy
+pnpm dev                  # wrangler dev (local)
+pnpm typecheck            # tsc --noEmit
+pnpm check-version        # all version strings agree
+pnpm test:gate            # sign-in gate against a running wrangler dev (default http://localhost:8799)
 ```
 
-The `clawhub-skill/` folder contains the [ClawHub](https://docs.openclaw.ai/clawhub) skill that wraps this server for OpenClaw discovery.
+The account tools need the secret `SUPABASE_SERVICE_ROLE` (in `.dev.vars` locally). Without it, reading still works and the account tools answer "busy".
+
+The `clawhub-skill/` folder holds the skill that describes this server for skill directories.
 
 ## License
 

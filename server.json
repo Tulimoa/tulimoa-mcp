@@ -2,16 +2,30 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "com.tulimoa/platform",
   "title": "Tulimoa",
-  "description": "Find curated AI and MCP tools in the Tulimoa directory; submit yours free with a badge or for $5.",
-  "version": "1.5.0",
+  "description": "Find AI tools and MCP servers by their tested Tulimoa score; sign in to submit your own.",
+  "version": "2.0.0",
+  "websiteUrl": "https://tulimoa.com/docs/mcp-server",
   "repository": {
     "url": "https://github.com/Tulimoa/tulimoa-mcp",
-    "source": "github"
+    "source": "github",
+    "id": "1276240590"
   },
+  "icons": [
+    { "src": "https://tulimoa.com/favicon.svg", "mimeType": "image/svg+xml", "sizes": ["any"] },
+    { "src": "https://tulimoa.com/apple-touch-icon.png", "mimeType": "image/png", "sizes": ["180x180"] },
+    { "src": "https://tulimoa.com/brand/mcp-icon-512.png", "mimeType": "image/png", "sizes": ["512x512"] }
+  ],
   "remotes": [
-    {
-      "type": "streamable-http",
-      "url": "https://mcp.tulimoa.com/mcp"
+    { "type": "streamable-http", "url": "https://mcp.tulimoa.com/mcp" }
+  ],
+  "_meta": {
+    "io.modelcontextprotocol.registry/publisher-provided": {
+      "com.tulimoa": {
+        "auth": "Read tools need no sign-in. submit_listing, edit_listing and my_listings ask for an OAuth 2.1 sign-in (auth.tulimoa.com, scope listings:write) when called.",
+        "docs": "https://tulimoa.com/docs/mcp-server",
+        "privacy": "https://tulimoa.com/privacy",
+        "support": "hello@tulimoa.com"
+      }
     }
-  ]
+  }
 }

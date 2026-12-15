@@ -1,29 +1,29 @@
 {
-  // Eigenständiger Worker: Tulimoa-MCP-Server (read-only Listings für Agents).
-  // Getrennt vom Next-Worker "tulimoa". Finale URL: https://mcp.tulimoa.com/mcp
+  // Eigenständiger Worker: Tulimoa-MCP-Server 2.0.0. Lesen ohne Anmeldung, Einreichen und Ändern mit OAuth
+  // (auth.tulimoa.com, Scope listings:write). Getrennt vom Website-Worker. URL: https://mcp.tulimoa.com/mcp
   "name": "tulimoa-mcp",
   "main": "src/index.ts",
   "compatibility_date": "2026-01-15",
+  // global_fetch_strictly_public: fetch() erreicht nur öffentliche Adressen (Logo-Abruf in src/tools/write/logo.ts).
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
   "workers_dev": false,
   "observability": {
     "logs": { "enabled": true }
   },
   // Rate-Limiting (per-colo, kein Auth nötig) — bewusst GROSSZUEGIG, reine Anti-Flood-Backstops.
-  // Normale Nutzung trifft die nie (bei ~100 Listings liegt fast alles im Edge-Cache). Bei Bedarf
-  // hier hochsetzen. RL_IP: 600 Requests/min/IP am /mcp-Endpoint. RL_DB: 3000 DB-Queries/min
-  // (Cap auf dem Supabase-Pfad, nur bei Cache-Miss) — schützt die geteilte DB + Hauptseite gegen Floods.
+  // RL_IP: 600 Requests/min/IP am /mcp-Endpoint. RL_DB: 3000 DB-Queries/min (Cap auf dem Supabase-Pfad, nur bei
+  // Cache-Miss) — schützt die geteilte DB + Hauptseite gegen Floods.
   "ratelimits": [
     { "name": "RL_IP", "namespace_id": "1001", "simple": { "limit": 600, "period": 60 } },
     { "name": "RL_DB", "namespace_id": "1002", "simple": { "limit": 3000, "period": 60 } }
   ],
-  // Cloudflare Images: Logos aus submit_listing/edit_listing auf max. 512 px skalieren und als
-  // WebP speichern (gleiches Ergebnis wie der Browser-Upload der Hauptapp).
-  "images": { "binding": "IMAGES" },
   // Finale URL von Anfang an. Wrangler legt Custom Domain + DNS beim Deploy an.
   "routes": [{ "pattern": "mcp.tulimoa.com", "custom_domain": true }],
-  // Beide Werte sind public (Anon-Key, identisch zur Root-wrangler.jsonc).
-  // RLS gated den Anon-Key auf approved+published Listings. Keine Secrets.
+  // Beide Werte sind public (Anon-Key, identisch zur Website). RLS gated den Anon-Key auf öffentliche Daten.
+  // Secret (wrangler secret put, nicht hier): SUPABASE_SERVICE_ROLE für die Token-Prüfung und die drei Tools mit
+  // Anmeldung. Seit 2.0.0 nicht mehr gebraucht und nach dem Deploy zu löschen: INTERNAL_MCP_SECRET, RESEND_API_KEY,
+  // RESEND_FROM_EMAIL, ADMIN_NOTIFY_EMAIL. Das IMAGES-Binding ist entfernt (Logos werden wie auf der Website
+  // unverändert als PNG, JPEG oder WebP abgelegt).
   "vars": {
     "SUPABASE_URL": "https://hqwubccvjdekjqsgozfa.supabase.co",
     "SUPABASE_ANON_KEY": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imhxd3ViY2N2amRla2pxc2dvemZhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzc5MDY5MDgsImV4cCI6MjA5MzQ4MjkwOH0.3rFL3njIj_SHYuTvhsMkxFrb4uknTEscZ417KP1hJPo"

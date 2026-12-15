@@ -1,18 +1,17 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import type { Env, McpUser } from "../types";
-import { registerSearchListings } from "./search-listings";
-import { registerGetListing } from "./get-listing";
-import { registerListCategories } from "./list-categories";
-import { registerSubmitListing } from "./submit-listing";
-import { registerEditListing } from "./edit-listing";
+import { registerReadResources, registerReadTools } from "./read/index";
+import { registerSubmitListing } from "./write/submit-listing";
+import { registerEditListing } from "./write/edit-listing";
+import { registerMyListings } from "./write/my-listings";
 
+// Vertrag C1: neun Read-Tools ohne Anmeldung (src/tools/read/, eigener Baustein), drei Tools mit Anmeldung
+// (listings:write). Alle werden immer gelistet; wann eine Anmeldung noetig ist, entscheidet das Tor in gate.ts beim
+// Aufruf, die Tools pruefen das Konto ein zweites Mal.
 export function registerAllTools(server: McpServer, env: Env, ctx: ExecutionContext, user: McpUser | null) {
-  // Reads: authless + gecacht (oeffentliche Daten).
-  registerSearchListings(server, env, ctx);
-  registerGetListing(server, env, ctx);
-  registerListCategories(server);
-  // Writes: immer advertised (OAuth-Clients entdecken sie), aber an den aufgeloesten User gebunden;
-  // das Tool selbst lehnt anonyme / read-only Aufrufe ab.
+  registerReadTools(server, env, ctx);
+  registerReadResources(server, env, ctx);
   registerSubmitListing(server, env, ctx, user);
   registerEditListing(server, env, ctx, user);
+  registerMyListings(server, env, user);
 }

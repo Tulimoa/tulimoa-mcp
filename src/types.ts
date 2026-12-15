@@ -9,22 +9,16 @@ export interface Env {
   SUPABASE_ANON_KEY: string;
   RL_IP: RateLimiter;
   RL_DB: RateLimiter;
-  // Cloudflare Images (Logo-Import: skalieren + WebP), siehe src/tools/logo.ts.
-  IMAGES: ImagesBinding;
-  // Secrets (wrangler secret put). Service-Role NUR fuer Auth-Lookups + Write-Tools; Reads bleiben
-  // anon + gecacht. INTERNAL_MCP_SECRET = gleicher Wert wie im Gateway (interner Identitaets-Header).
+  // Secret (wrangler secret put). Nur fuer die Token-Pruefung (oauth_tokens, user_token_epoch) und die drei
+  // Schreib-Tools (RPCs mcp_submit_listing, mcp_change_listing, mcp_my_listings und das Logo im Speicher `logos`).
+  // Lokal ohne .dev.vars fehlt er: Dann gilt jeder Token als nicht pruefbar (siehe gate.ts).
   SUPABASE_SERVICE_ROLE: string;
-  INTERNAL_MCP_SECRET: string;
-  // Resend fuer die Admin-Benachrichtigung bei neuen Listing-Einreichungen (via MCP/Agent).
-  // Fehlt der Key -> silent skip (best-effort, blockiert nie den Submit).
-  RESEND_API_KEY?: string;
-  RESEND_FROM_EMAIL?: string;
-  ADMIN_NOTIFY_EMAIL?: string;
 }
 
-// Aufgeloeste Schreib-Identitaet (aus internem Gateway-Header ODER direktem OAuth-Bearer).
+// Angemeldetes Konto aus einem gueltigen OAuth-Zugangstoken (auth.tulimoa.com, Audience https://mcp.tulimoa.com/mcp).
+// Seit 2.0.0 gibt es nur diesen Weg; der interne Gateway-Header ist entfernt.
 export interface McpUser {
   userId: string;
   scopes: string[];
-  via: "internal" | "oauth";
+  via: "oauth";
 }
