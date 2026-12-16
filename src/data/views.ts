@@ -151,7 +151,9 @@ export function detailOf(l: PublicListing) {
     country: l.country ? { code: l.country.code, label: l.country.label } : null,
     pricing: { model: l.pricing.model, label: l.pricing.label, line: l.pricing.line, detail: l.pricing.detail },
     details: l.details.map((d) => ({ label: d.label, value: d.value })),
-    agent: { label: l.agent.label, mcp_url: web(l.agent.mcpUrl), docs_url: web(l.agent.docsUrl), tool_count: l.agent.tools },
+    // Die Adresse des Gründers nur, wenn das Listing als MCP zählt (mcpOf), wie die MCP-Karte der Seite (Listing.astro
+    // „isMcp && l.agent.mcpUrl“, seit 2026-12-16). Sagt der Prüfer „kein MCP-Server“, gibt es auch hier keine Adresse.
+    agent: { label: l.agent.label, mcp_url: l.agent.label?.includes('MCP') ? web(l.agent.mcpUrl) : null, docs_url: web(l.agent.docsUrl), tool_count: l.agent.tools },
     links: { website: web(l.url), docs: web(l.agent.docsUrl), changelog: web(l.extra.changelogUrl) },
     logo_url: web(l.logo),
     score: scoreDetail(l),

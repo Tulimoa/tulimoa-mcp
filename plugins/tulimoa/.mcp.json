@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "tulimoa": {
+      "type": "http",
+      "url": "https://mcp.tulimoa.com/mcp"
+    }
+  }
+}

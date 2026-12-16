@@ -8,6 +8,98 @@ A remote [Model Context Protocol](https://modelcontextprotocol.io) server for [T
 - **Sign-in:** none for reading; OAuth 2.1 with the scope `listings:write` for the three account tools
 - **Docs:** https://tulimoa.com/docs/mcp-server
 
+## Install
+
+The server runs remotely: nothing to run on your machine and no API key. Reading works without an account. The three account tools (`submit_listing`, `edit_listing`, `my_listings`) ask for a Tulimoa sign-in the first time one of them is called, see [Sign-in](#sign-in).
+
+### Claude Code
+
+```bash
+claude mcp add --transport http tulimoa https://mcp.tulimoa.com/mcp
+```
+
+Add `--scope user` to use it in every project. For the account tools, run `/mcp` in a session and sign in.
+
+Or install the plugin, which adds the server and the Tulimoa skill:
+
+```text
+/plugin marketplace add Tulimoa/tulimoa-mcp
+/plugin install tulimoa@tulimoa
+```
+
+On Claude Code 2.1.275 or later, one line does both: `/plugin install tulimoa --marketplace Tulimoa/tulimoa-mcp`.
+
+### Codex CLI
+
+```bash
+codex mcp add tulimoa --url https://mcp.tulimoa.com/mcp
+codex mcp login tulimoa    # only for the account tools
+```
+
+### Gemini CLI
+
+```bash
+gemini mcp add --transport http --scope user tulimoa https://mcp.tulimoa.com/mcp
+```
+
+Or install the extension from this repository:
+
+```bash
+gemini extensions install https://github.com/Tulimoa/tulimoa-mcp
+```
+
+### VS Code
+
+- [Install in VS Code](https://vscode.dev/redirect?url=vscode%3Amcp%2Finstall%3F%257B%2522name%2522%253A%2522tulimoa%2522%252C%2522type%2522%253A%2522http%2522%252C%2522url%2522%253A%2522https%253A%252F%252Fmcp.tulimoa.com%252Fmcp%2522%257D)
+- [Install in VS Code Insiders](https://vscode.dev/redirect?url=vscode-insiders%3Amcp%2Finstall%3F%257B%2522name%2522%253A%2522tulimoa%2522%252C%2522type%2522%253A%2522http%2522%252C%2522url%2522%253A%2522https%253A%252F%252Fmcp.tulimoa.com%252Fmcp%2522%257D)
+
+Or from a terminal:
+
+```bash
+code --add-mcp '{"name":"tulimoa","type":"http","url":"https://mcp.tulimoa.com/mcp"}'
+```
+
+### Cursor and Grok Build
+
+Open this install link, or paste it into your browser:
+
+```text
+cursor://anysphere.cursor-deeplink/mcp/install?name=tulimoa&config=eyJ1cmwiOiJodHRwczovL21jcC50dWxpbW9hLmNvbS9tY3AifQ%3D%3D
+```
+
+Or add the server to `~/.cursor/mcp.json`:
+
+```json
+{
+  "mcpServers": {
+    "tulimoa": {
+      "url": "https://mcp.tulimoa.com/mcp"
+    }
+  }
+}
+```
+
+### Claude on the web, desktop and mobile
+
+Open [claude.ai/customize/connectors](https://claude.ai/customize/connectors), click **+ Add**, then **Add custom connector**, and enter `https://mcp.tulimoa.com/mcp`. Choose **OAuth** as the sign-in method for the account tools (Claude's OAuth client and automatic registration both work), or **No sign-in** to only read.
+
+### Any other MCP client
+
+Add it as a remote server with this configuration:
+
+```json
+{
+  "mcpServers": {
+    "tulimoa": {
+      "type": "http",
+      "url": "https://mcp.tulimoa.com/mcp"
+    }
+  }
+}
+```
+
+No API key and no header are needed. The client discovers the sign-in on its own when an account tool is called.
+
 ## Tools
 
 | Tool | Sign-in | Annotations | What it does |
@@ -37,23 +129,6 @@ Every tool returns `structuredContent` with a declared `outputSchema`, and decla
 - An AI check runs first, then a person reviews the listing. Nothing goes live before a person approves it. Usually checked within 30 days, not guaranteed.
 - Only the free route is offered over MCP. There is no payment and no checkout over MCP.
 - At most 2 listings per account and 5 submissions a day, as on the website.
-
-## Connect
-
-Add the server to your MCP client as a remote server. A generic configuration:
-
-```json
-{
-  "mcpServers": {
-    "tulimoa": {
-      "type": "http",
-      "url": "https://mcp.tulimoa.com/mcp"
-    }
-  }
-}
-```
-
-No API key and no header are needed. The client discovers the sign-in on its own when an account tool is called.
 
 ## Sign-in
 
@@ -106,6 +181,13 @@ GitHub runs `npm ci`, the type check and the version check on every push and pul
 The account tools need the secret `SUPABASE_SERVICE_ROLE` (in `.dev.vars` locally). Without it, reading still works and the account tools answer "busy".
 
 The `clawhub-skill/` folder holds the skill that describes this server for skill directories.
+
+Install files for clients:
+
+- `.claude-plugin/marketplace.json`: the plugin marketplace for Claude Code, with one plugin in `plugins/tulimoa/` (`.claude-plugin/plugin.json` and `.mcp.json`). Its skill `plugins/tulimoa/skills/tulimoa` is a symbolic link to `clawhub-skill/tulimoa`, so both stay one file; Claude Code copies the target when it installs the plugin. Check with `claude plugin validate .`.
+- `gemini-extension.json`: the Gemini CLI extension (`httpUrl` is the Gemini name for a streamable HTTP server).
+
+`npm run check:version` also compares the versions in `plugin.json`, `gemini-extension.json` and, if one is set, `marketplace.json`.
 
 ## License
 

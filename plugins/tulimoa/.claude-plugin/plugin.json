@@ -1,0 +1,18 @@
+{
+  "name": "tulimoa",
+  "displayName": "Tulimoa",
+  "version": "2.0.0",
+  "description": "Find AI tools and MCP servers by their tested Tulimoa score; sign in to submit your own.",
+  "author": {
+    "name": "Tulimoa",
+    "email": "hello@tulimoa.com",
+    "url": "https://tulimoa.com"
+  },
+  "homepage": "https://tulimoa.com/docs/mcp-server",
+  "repository": "https://github.com/Tulimoa/tulimoa-mcp",
+  "license": "MIT",
+  "keywords": ["mcp", "ai-tools", "mcp-servers", "directory"],
+  "documentationUrl": "https://tulimoa.com/docs/mcp-server",
+  "privacyPolicyUrl": "https://tulimoa.com/privacy",
+  "termsOfServiceUrl": "https://tulimoa.com/terms"
+}

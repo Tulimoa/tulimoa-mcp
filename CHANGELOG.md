@@ -2,6 +2,18 @@
 
 All notable changes to the Tulimoa MCP server (https://mcp.tulimoa.com/mcp).
 
+## Unreleased
+
+### Install
+- Plugin marketplace for Claude Code (`.claude-plugin/marketplace.json`) with the plugin `tulimoa` in `plugins/tulimoa/`: the remote server plus the existing skill. Install with `/plugin marketplace add Tulimoa/tulimoa-mcp` and `/plugin install tulimoa@tulimoa`.
+- Gemini CLI extension (`gemini-extension.json`): `gemini extensions install https://github.com/Tulimoa/tulimoa-mcp`.
+- README section "Install" with one-liners for Claude Code, Codex CLI, Gemini CLI, VS Code, Cursor, Claude connectors and a generic configuration.
+- `scripts/check-version.mjs` also checks the plugin and the extension.
+
+### Read tools
+- "MCP" follows Tulimoa's checker, the same rule as tulimoa.com: a listing counts as having an MCP server when the checker found one. The founder's answer alone counts only while that check is still open; when the checker found no MCP server, the listing is not labelled MCP. This applies to `agent.label`, the `agent_access` filter of `search_listings`, `get_listing` and `compare_listings`.
+- `get_listing` returns `agent.mcp_url` only for listings that count as MCP, like the MCP card on the listing page.
+
 ## 2.0.0 (2026-12-15)
 
 ### Sign-in

@@ -1,8 +1,10 @@
-// Teilkopie aus tulimoa-astro-party/src/lib/data.ts und src/lib/types.ts (Commit 27d0cae), Stand 2026-12-15.
+// Teilkopie aus tulimoa-astro-party/src/lib/data.ts und src/lib/types.ts (Commit 27d0cae), Stand 2026-12-15; mcpOf und
+// die Zeile „hasMcp = mcpOf(checks, hasMcp)“ in toPublicListing Stand 2026-12-16 (Zweig feat/seoparty-round2 der Seite:
+// MCP zählt nach dem Prüfer, die Angabe des Gründers nur, solange die Zeile offen ist).
 // Unverändert übernommen: clean, taglineFrom, block, unmark, lines, DATA_REGION, MODEL_SOURCE, teamSize, daysBetween,
-// factsFromRows, derivedFacts (nur ohne den Standardwert refDay(), der am Lese-Export hängt), RUN_BY, realPromise,
+// factsFromRows, derivedFacts (nur ohne den Standardwert refDay(), der am Lese-Export hängt), mcpOf, RUN_BY, realPromise,
 // dazu PromiseState und ListingPromise aus types.ts.
-// toPublicListing ist der Zweig ohne Beispielwerte von toListing (data.ts Zeilen 241 bis 402), gekürzt auf das, was der
+// toPublicListing ist der Zweig ohne Beispielwerte von toListing (data.ts Zeilen 266 bis 429), gekürzt auf das, was der
 // MCP-Server zeigt: kein Badge, kein Launch-Paket, kein rel, keine Speicherungen, keine Beispielwerte. Die Regeln selbst
 // (Agent, Details, Fit, Prüfstand, Aktivität, changedAt) stehen Wort für Wort wie dort; scripts/check-vendor.mjs vergleicht
 // sie Zeile für Zeile. Die angenommenen Reviews ohne Gründer und Team zählt der Aufrufer (src/data/snapshot.ts) mit
@@ -106,6 +108,31 @@ export function derivedFacts(lastActiveAt: string | null, accepted: number, toda
       ? { state: 'yes', value: accepted, checkedAt: today }
       : { state: 'no', value: 0, found: 'No accepted review yet.', checkedAt: today },
   };
+}
+
+/**
+ * Hat das Tool einen MCP-Server? Hat der Prüfer die Frage beantwortet, entscheidet sein Ergebnis. Die Angabe des
+ * Gründers (mcp_server_url oder mcp) zählt nur, solange sie offen ist (Fehler 2026-12-16: /mcp-servers sagte „Each one
+ * is checked by Tulimoa“ und zählte asomaster, contextswitch-mcp und meepo allein nach der Angabe des Gründers, ihre
+ * Seiten zeigten „No public API and no MCP server found.“).
+ * Beide Schreiber der Zeilen (lib/check/site-scan.ts im Prüfer, scripts/go-facts.mjs) setzen agent.api_or_mcp mit
+ * Vorrang für den MCP-Server:
+ *   - yes mit „MCP server answers …“: Der Prüfer hat einen MCP-Server erreicht. Ein anderer Fund bei yes („API
+ *     documented, … answers“) heißt: nur eine API, kein MCP-Server hat geantwortet.
+ *   - no („No public API and no MCP server found.“): keins von beiden.
+ *   - pending: Ist nur noch die API offen, verneint agent.both den MCP-Server ausdrücklich („API documented, no MCP
+ *     server answers.“, „API documented, no MCP address found.“, im Lauf „Neither found.“). Sonst ist die Frage offen:
+ *     Seite nicht lesbar, robots.txt, Seite erst im Browser gebaut, oder eine MCP-Adresse gefunden und noch nicht
+ *     angesprochen.
+ * Gleiche Regel gilt für Liste, Karten, /mcp-servers, Sitemap und llms.txt, die alle agent.label lesen.
+ */
+export function mcpOf(facts: Facts | undefined, founder: boolean): boolean {
+  const api = facts?.['agent.api_or_mcp'];
+  if (api?.state === 'yes') return /^MCP server/i.test(api.found ?? '');
+  if (api?.state === 'no') return false;
+  const both = facts?.['agent.both'];
+  if (both?.state === 'no' && /\bno MCP (?:server|address)\b|^Neither found/i.test(both.found ?? '')) return false;
+  return founder;
 }
 
 const RUN_BY: Record<string, string> = { mcp: 'over MCP', api: 'over the API', browser: 'in a browser', app: 'in the app' };
@@ -228,9 +255,10 @@ export function toPublicListing(row: Row, src: ListingSource): PublicListing {
   const own = src.facts;
   const lastActive: string | null = row.last_active_at ?? null;
   const checks: Facts = { ...(own ?? {}), ...derivedFacts(lastActive, src.accepted, scoreDayOf(src.stored ?? null, src.today)) };
-  // Ein MCP-Server, den der Prüfer gefunden hat, ist ein MCP-Server, auch ohne gespeicherte Adresse.
-  const api = checks['agent.api_or_mcp'];
-  if (api?.state === 'yes' && /^MCP server/i.test(api.found ?? '')) hasMcp = true;
+  // Ein MCP-Server, den der Prüfer gefunden hat, ist ein MCP-Server, auch ohne gespeicherte Adresse. Seit 2026-12-16
+  // gilt auch umgekehrt: Sagt der Prüfer, dass kein MCP-Server antwortet, steht kein „MCP“ da, egal was der Gründer
+  // angab (mcpOf). agent.mcpUrl bleibt die Adresse des Gründers.
+  hasMcp = mcpOf(checks, hasMcp);
   // Eine Doku-Adresse allein ist noch keine API: Es zählt, was die Prüfung gefunden hat, oder die Angabe des Gründers.
   const hasApi = interfaces.includes('api') || checks['agent.both']?.state === 'yes' || (checks['agent.api_or_mcp']?.state === 'yes' && !hasMcp);
   const promise = realPromise(row, src.runs);

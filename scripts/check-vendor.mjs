@@ -162,16 +162,17 @@ function extract(src, name) {
 }
 const dataTs = readFileSync(join(lib, 'data.ts'), 'utf8');
 const mineListing = readFileSync(join(vendor, 'listing.ts'), 'utf8');
-for (const name of ['clean', 'taglineFrom', 'block', 'unmark', 'lines', 'DATA_REGION', 'MODEL_SOURCE', 'teamSize', 'daysBetween', 'factsFromRows', 'derivedFacts', 'RUN_BY', 'realPromise']) {
+for (const name of ['clean', 'taglineFrom', 'block', 'unmark', 'lines', 'DATA_REGION', 'MODEL_SOURCE', 'teamSize', 'daysBetween', 'factsFromRows', 'derivedFacts', 'mcpOf', 'RUN_BY', 'realPromise']) {
   const a = extract(mineListing, name);
   const b = extract(dataTs, name);
   check(!!a && !!b && norm(a) === norm(b).replace(' = refDay()', ''), `data.ts ${name} differs from vendor/listing.ts`);
 }
-// Regeln aus toListing: diese Anweisungen stehen in beiden Dateien wörtlich.
+// Regeln aus toListing: diese Anweisungen stehen in beiden Dateien wörtlich. Seit 2026-12-16 entscheidet mcpOf über
+// „MCP“ (Prüfer vor Angabe des Gründers), vorher setzte nur ein Fund des Prüfers hasMcp auf true.
 const RULES = [
   "let hasMcp = !!row.mcp_server_url || !!row.mcp;",
   "const tagline = fixedTagline || taglineFrom(short);",
-  "if (api?.state === 'yes' && /^MCP server/i.test(api.found ?? '')) hasMcp = true;",
+  "hasMcp = mcpOf(checks, hasMcp);",
   "hasApi = interfaces.includes('api') || checks['agent.both']?.state === 'yes' || (checks['agent.api_or_mcp']?.state === 'yes' && !hasMcp);",
   "checkedAt = own ? Object.values(own).reduce<string | null>((max, f) => (f?.checkedAt && (!max || f.checkedAt > max) ? f.checkedAt : max), null) : null;",
   "activity = { last: lastActive ? lastActive.slice(0, 10) : null, days: lastActive ? Math.max(0, daysBetween(lastActive, src.today)) : null };",
