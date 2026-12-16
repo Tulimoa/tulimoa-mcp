@@ -3,6 +3,7 @@
   "version": "2.0.0",
   "private": true,
   "type": "module",
+  "packageManager": "npm@11.12.1",
   "scripts": {
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
@@ -11,7 +12,8 @@
     "test:gate": "node scripts/test-gate.mjs",
     "test:read": "node scripts/test-read.mjs",
     "check:vendor": "node scripts/check-vendor.mjs",
-    "check:version": "node scripts/check-version.mjs"
+    "check:version": "node scripts/check-version.mjs",
+    "verify": "npm run typecheck && npm run check:version && npm run check:vendor"
   },
   "dependencies": {
     "@modelcontextprotocol/server": "2.0.0",

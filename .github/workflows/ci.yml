@@ -1,0 +1,50 @@
+# Prüfungen ohne Netz zur Datenbank und ohne Secrets (Analyse 2026-12-16, Einträge 47 und 70). Das Repo ist öffentlich:
+# Hier steht kein Secret und kein Schritt braucht eins.
+#
+# Was läuft: npm ci (nur package-lock.json, .npmrc mit legacy-peer-deps), tsc --noEmit, check:version und
+# check:vendor. check:vendor überspringt sich in CI ausdrücklich mit Hinweis: Es vergleicht src/data/vendor mit dem Repo
+# der Seite, das hier nicht liegt. Lokal scheitert es laut, wenn das Repo der Seite fehlt.
+#
+# Was nicht läuft, mit Grund:
+#   test:gate   braucht einen laufenden wrangler dev, und search_listings liest dabei die Live-Datenbank
+#   test:read   liest die Live-Datenbank
+#   deploy      ausgerollt wird von Hand (npm run deploy)
+name: CI
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Versionen gleich
+        run: npm run check:version
+
+      - name: Kopien der Seite
+        run: npm run check:vendor

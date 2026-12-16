@@ -88,13 +88,20 @@ Access tokens start with `mcp_at_` and last one hour; refresh tokens start with 
 
 ## Develop
 
+This repo uses npm. `package-lock.json` is the only lockfile, and `.npmrc` sets `legacy-peer-deps`, the mode the lockfile was made in.
+
 ```bash
-pnpm install
-pnpm dev                  # wrangler dev (local)
-pnpm typecheck            # tsc --noEmit
-pnpm check-version        # all version strings agree
-pnpm test:gate            # sign-in gate against a running wrangler dev (default http://localhost:8799)
+npm ci                    # installs exactly what package-lock.json says
+npm run dev               # wrangler dev (local)
+npm run typecheck         # tsc --noEmit
+npm run check:version     # all version strings agree
+npm run check:vendor      # src/data/vendor matches the site repo next to this one (or pass its path)
+npm run verify            # typecheck, check:version and check:vendor
+npm run test:gate         # sign-in gate against a running wrangler dev (default http://localhost:8799)
+npm run test:read         # read tools against the live database, read only
 ```
+
+GitHub runs `npm ci`, the type check and the version check on every push and pull request (`.github/workflows/ci.yml`). The vendor check needs the site repo and only runs locally.
 
 The account tools need the secret `SUPABASE_SERVICE_ROLE` (in `.dev.vars` locally). Without it, reading still works and the account tools answer "busy".
 

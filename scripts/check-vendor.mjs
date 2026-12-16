@@ -1,26 +1,39 @@
 // Vergleicht die Kopien in src/data/vendor mit ihren Quellen in tulimoa-astro-party, damit Seite und MCP-Server nicht
 // auseinanderlaufen (Score-Modell, gespeicherter Score, Reihenfolge, Kategorien, Länder, Preise, Regeln, Prüfzeit,
 // Listing-Regeln aus data.ts, siteKey, Reihenfolge-Text auf /method).
-// Ohne die Quelle (anderer Rechner, CI) endet es mit „übersprungen“ und Code 0. Bei einer Abweichung Code 1.
-// Aufruf: node scripts/check-vendor.mjs [Pfad zu tulimoa-astro-party]
+// Quelle: das Argument, sonst TULIMOA_ASTRO, sonst der Ordner tulimoa-astro-party neben diesem Repo. Code 1 bei einer
+// Abweichung. Fehlt die Quelle, endet es lokal laut mit Code 2 (vorher still „übersprungen“ mit Code 0, Analyse
+// 2026-12-16, Eintrag 70). Nur in CI (Variable CI gesetzt, kein Pfad angegeben) wird ausdrücklich übersprungen, mit
+// Hinweis: Das Repo der Seite liegt dort nicht.
+// Aufruf: node scripts/check-vendor.mjs [Pfad zu tulimoa-astro]
 import { build } from 'esbuild';
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-const astro = process.argv[2] ?? process.env.TULIMOA_ASTRO ?? '/Users/florian/Developer/Claude Code/tulimoa-astro-party';
+const asked = process.argv[2] ?? process.env.TULIMOA_ASTRO ?? null;
+const astro = resolve(asked ?? join(root, '..', 'tulimoa-astro-party'));
 if (!existsSync(join(astro, 'src/lib/score/model.ts'))) {
-  console.log(`check-vendor: übersprungen, ${astro} fehlt.`);
-  process.exit(0);
+  if (process.env.CI && !asked) {
+    const note = 'check-vendor: in CI übersprungen, die Seite (tulimoa-astro) liegt hier nicht. Abgleich lokal vor jedem Deploy: npm run check:vendor';
+    console.log(process.env.GITHUB_ACTIONS ? `::notice title=check-vendor::${note}` : note);
+    process.exit(0);
+  }
+  console.error(`check-vendor: FEHLER, die Quelle fehlt: ${astro}`);
+  console.error('Pfad zum Repo der Seite angeben: node scripts/check-vendor.mjs <Pfad> oder TULIMOA_ASTRO=<Pfad>.');
+  process.exit(2);
 }
 const lib = join(astro, 'src/lib');
 const vendor = join(root, 'src/data/vendor');
-let commit = '?';
-try { commit = execFileSync('git', ['-C', astro, 'rev-parse', '--short', 'HEAD'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { /* ohne git */ }
+const git = (...a) => { try { return execFileSync('git', ['-C', astro, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { return null; } };
+const commit = git('rev-parse', '--short', 'HEAD') ?? '?';
+// Die Kopien folgen origin/main der Seite. Steht der Ordner woanders, kann eine Abweichung nur am Zweig liegen.
+const main = git('rev-parse', '--short', 'origin/main');
+if (main && main !== commit) console.warn(`check-vendor: Achtung, ${astro} steht auf ${commit}, origin/main ist ${main} (zuletzt geholt).`);
 
 let failed = 0;
 let passed = 0;
@@ -208,5 +221,5 @@ const order = /<section[^>]*id="order"[\s\S]*?<\/section>/.exec(method)?.[0] ?? 
 const orderText = flat(order.replace(/\{\/\*[\s\S]*?\*\/\}/g, '').replace(/<[^>]+>/g, ' ')).replace(/ ([.,])/g, '$1');
 for (const r of V('method.ts').ORDER_RULES) check(orderText.includes(r), `method.astro #order lacks: ${r}`);
 
-console.log(`check-vendor: ${passed} gleich, ${failed} abweichend (tulimoa-astro-party ${commit}).`);
+console.log(`check-vendor: ${passed} gleich, ${failed} abweichend (${basename(astro)} ${commit}).`);
 process.exit(failed ? 1 : 0);
