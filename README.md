@@ -1,5 +1,7 @@
 # Tulimoa MCP Server
 
+[![MCP Badge](https://lobehub.com/badge/mcp/tulimoa-tulimoa-mcp)](https://lobehub.com/mcp/tulimoa-tulimoa-mcp)
+
 A remote [Model Context Protocol](https://modelcontextprotocol.io) server for [Tulimoa](https://tulimoa.com), the directory of AI tools and MCP servers that Tulimoa checks and scores from 0 to 10. Agents can search and compare tools without an account. With a sign-in, they can submit and edit the user's own listing.
 
 - **Endpoint:** `https://mcp.tulimoa.com/mcp`
@@ -174,6 +176,7 @@ npm run check:vendor      # src/data/vendor matches the site repo next to this o
 npm run verify            # typecheck, check:version and check:vendor
 npm run test:gate         # sign-in gate against a running wrangler dev (default http://localhost:8799)
 npm run test:read         # read tools against the live database, read only
+npm run lhm:manifest      # writes lhm.plugin.json for LobeHub from the live server
 ```
 
 GitHub runs `npm ci`, the type check and the version check on every push and pull request (`.github/workflows/ci.yml`). The vendor check needs the site repo and only runs locally.
@@ -186,8 +189,9 @@ Install files for clients:
 
 - `.claude-plugin/marketplace.json`: the plugin marketplace for Claude Code, with one plugin in `plugins/tulimoa/` (`.claude-plugin/plugin.json` and `.mcp.json`). Its skill `plugins/tulimoa/skills/tulimoa` is a symbolic link to `clawhub-skill/tulimoa`, so both stay one file; Claude Code copies the target when it installs the plugin. Check with `claude plugin validate .`.
 - `gemini-extension.json`: the Gemini CLI extension (`httpUrl` is the Gemini name for a streamable HTTP server).
+- `lhm.plugin.json`: the listing on the LobeHub marketplace, made by `npm run lhm:manifest` and uploaded with `npx -y @lobehub/market-cli plugin update`.
 
-`npm run check:version` also compares the versions in `plugin.json`, `gemini-extension.json` and, if one is set, `marketplace.json`.
+`npm run check:version` also compares the versions in `plugin.json`, `gemini-extension.json`, `lhm.plugin.json` and, if one is set, `marketplace.json`.
 
 ## License
 

@@ -13,7 +13,8 @@
     "test:read": "node scripts/test-read.mjs",
     "check:vendor": "node scripts/check-vendor.mjs",
     "check:version": "node scripts/check-version.mjs",
-    "verify": "npm run typecheck && npm run check:version && npm run check:vendor"
+    "verify": "npm run typecheck && npm run check:version && npm run check:vendor",
+    "lhm:manifest": "node scripts/lhm-manifest.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/server": "2.0.0",

@@ -1,7 +1,8 @@
 // Prueft, dass alle Stellen dieselbe Version tragen. Quelle ist src/version.ts (VERSION), die serverInfo liest.
 // Verglichen werden package.json, server.json, clawhub-skill/tulimoa/SKILL.md (Frontmatter version:),
 // clawhub-skill/tulimoa/config.json, das Plugin fuer Claude Code (plugins/tulimoa/.claude-plugin/plugin.json),
-// die Erweiterung fuer Gemini CLI (gemini-extension.json) und der oberste Eintrag in CHANGELOG.md.
+// die Erweiterung fuer Gemini CLI (gemini-extension.json), der Eintrag fuer LobeHub (lhm.plugin.json, aus
+// scripts/lhm-manifest.mjs) und der oberste Eintrag in CHANGELOG.md.
 // Der Marktplatz (.claude-plugin/marketplace.json) traegt absichtlich keine Version im Plugin-Eintrag: Sonst warnt
 // "claude plugin validate", und plugin.json gewinnt ohnehin. Steht dort doch eine, muss sie ebenfalls passen.
 // Exit 1 bei jeder Abweichung.
@@ -26,6 +27,7 @@ found["server.json"] = JSON.parse(read("server.json")).version;
 found["clawhub-skill/tulimoa/config.json"] = JSON.parse(read("clawhub-skill/tulimoa/config.json")).version;
 found["plugins/tulimoa/.claude-plugin/plugin.json"] = JSON.parse(read("plugins/tulimoa/.claude-plugin/plugin.json")).version;
 found["gemini-extension.json"] = JSON.parse(read("gemini-extension.json")).version;
+found["lhm.plugin.json"] = JSON.parse(read("lhm.plugin.json")).version;
 
 const market = JSON.parse(read(".claude-plugin/marketplace.json"));
 for (const [where, v] of [["version", market.version], ["metadata.version", market.metadata?.version]]) {
